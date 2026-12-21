@@ -562,15 +562,18 @@
     let valid = true;
 
     requiredInputs.forEach((input) => {
-      // If input is text/textarea/email/tel and empty, trigger validity message
-      if ((input.type === 'text' || input.tagName === 'TEXTAREA' || input.type === 'email' || input.type === 'tel') && !input.value.trim()) {
-        input.reportValidity();
-        valid = false;
+      // If input is text/textarea/email/tel, check both trim() and native HTML5 validity
+      if (input.type === 'text' || input.tagName === 'TEXTAREA' || input.type === 'email' || input.type === 'tel') {
+        if (!input.value.trim() || !input.checkValidity()) {
+          input.reportValidity();
+          valid = false;
+        }
       }
       // If it's a radio group, check if one of the options with the same name is checked
       if (input.type === 'radio') {
         const name = input.name;
-        const checkedRadio = currentPanel.querySelector(`input[name="${name}"]:checked`);
+        const checkedRadio = Array.from(currentPanel.querySelectorAll('input[type="radio"]:checked'))
+          .find((el) => el.name === name);
         if (!checkedRadio) {
           input.reportValidity();
           valid = false;
@@ -624,11 +627,11 @@
     // Project details
     receiptPlanTitle.textContent = activePlan.title;
     receiptProjectTimeline.textContent = `Delivery Timeline: ${activePlan.timeline}`;
-    receiptItemTitle.textContent = activePlan.title + ` Custom Web Build (${payPercent}% Selected)`;
+    receiptItemTitle.textContent = activePlan.title + ` Custom Web Build (${payPercent}% Selected — Unpaid Quote Summary)`;
 
     // Calculations
     receiptFullPriceText.textContent = `₦${originalPrice.toLocaleString()}`;
-    receiptPaidText.textContent = `₦${payAmount.toLocaleString()}`;
+    receiptPaidText.textContent = `₦${payAmount.toLocaleString()} (Pending)`;
     receiptBalanceText.textContent = `₦${balanceAmount.toLocaleString()}`;
   }
 
@@ -690,9 +693,8 @@
     })
     .catch((error) => {
       console.error("Web3Forms API connection error:", error);
-      // Fallback: Still show success so user isn't stuck and can chat on WhatsApp
-      checkoutSpinnerView.style.display = 'none';
-      checkoutSuccessView.style.display = 'block';
+      checkoutOverlay.style.display = 'none';
+      showCustomAlert("Network error submitting your form. Please check your internet connection and try again, or contact us directly on WhatsApp.");
     });
   }
 
@@ -740,17 +742,9 @@
 
     const selectedPages = new Set();
 
-    // Helper to update the hidden input value
+    // Helper to update the hidden input value (selectedPages already includes custom pages)
     const updateHiddenInput = () => {
-      const pageNames = Array.from(selectedPages);
-      // Add custom pages if any
-      const customItems = container.querySelectorAll('.custom-page-checkbox');
-      customItems.forEach(item => {
-        if (item.checked) {
-          pageNames.push(item.value);
-        }
-      });
-      hiddenInput.value = pageNames.join(', ');
+      hiddenInput.value = Array.from(selectedPages).join(', ');
     };
 
     // Render checkboxes
@@ -823,6 +817,15 @@
       const val = customInput.value.trim();
       if (!val) return;
 
+      const normalized = val.toLowerCase();
+      const exists = Array.from(selectedPages).some((p) => p.toLowerCase() === normalized)
+        || Array.from(container.querySelectorAll('input[type="checkbox"]')).some((cb) => cb.value.toLowerCase() === normalized);
+      if (exists) {
+        showCustomAlert(`"${val}" is already in the page list.`);
+        customInput.value = '';
+        return;
+      }
+
       if (selectedPages.size >= maxPages) {
         showCustomAlert(`Your selected plan allows a maximum of ${maxPages} pages. Upgrade to Standard or Premium for more pages.`);
         return;
@@ -894,11 +897,9 @@
     alertMessage.textContent = message;
     alertOverlay.style.display = 'flex';
 
-    const closeHandler = () => {
+    alertCloseBtn.onclick = () => {
       alertOverlay.style.display = 'none';
-      alertCloseBtn.removeEventListener('click', closeHandler);
     };
-    alertCloseBtn.addEventListener('click', closeHandler);
   }
 
   init();

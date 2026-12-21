@@ -1,16 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 const WEB3FORMS_KEY = '073e0963-fd22-4886-8a40-5ccd11749be3';
-
-export function openDonateModal(initiative = '') {
-  window.dispatchEvent(new CustomEvent('open-donate-modal', { detail: { initiative } }));
-}
+const ACCOUNT_NUMBER = '1204859302';
 
 export default function DonateModal() {
   const [isOpen, setIsOpen] = useState(false);
   const [initiative, setInitiative] = useState('');
   const [activeTab, setActiveTab] = useState('bank'); // 'bank' | 'pledge'
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState('');
+  const [botcheck, setBotcheck] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const copyTimerRef = useRef(null);
 
   // Pledge form state
   const [form, setForm] = useState({
@@ -30,42 +31,91 @@ export default function DonateModal() {
       setIsOpen(true);
       setPledgeSuccess(false);
       setCopied(false);
+      setCopyError('');
+      setSubmitError('');
     };
 
     window.addEventListener('open-donate-modal', handleOpen);
-    return () => window.removeEventListener('open-donate-modal', handleOpen);
+    return () => {
+      window.removeEventListener('open-donate-modal', handleOpen);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
   }, []);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText('1204859302');
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+  // Lock background scroll & support Escape key close while modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen]);
+
+  const handleCopy = async () => {
+    setCopyError('');
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(ACCOUNT_NUMBER);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = ACCOUNT_NUMBER;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        if (!ok) throw new Error('Copy failed');
+      }
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopyError('Could not copy automatically. Please select and copy 1204859302.');
+    }
   };
 
   const handlePledgeSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError('');
+    if (botcheck) return; // Spam trap triggered
+
+    const numericAmount = Number(form.amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setSubmitError('Please enter a valid positive pledge amount in NGN.');
+      return;
+    }
+
     setSending(true);
     try {
       const data = new FormData();
       data.append('access_key', WEB3FORMS_KEY);
-      data.append('subject', `Saferplace Initiative Pledge: ${form.name} (₦${Number(form.amount).toLocaleString() || form.amount})`);
-      data.append('name', form.name);
-      data.append('email', form.email);
-      data.append('phone', form.phone);
-      data.append('pledge_amount', `NGN ${form.amount}`);
+      data.append('botcheck', '');
+      data.append('subject', `Saferplace Initiative Pledge: ${form.name} (₦${numericAmount.toLocaleString()})`);
+      data.append('name', form.name.trim());
+      data.append('email', form.email.trim());
+      data.append('phone', form.phone.trim());
+      data.append('pledge_amount', `NGN ${numericAmount}`);
       data.append('frequency', form.frequency);
       data.append('targeted_initiative', initiative || 'General Support');
-      data.append('notes', form.notes || 'Direct donation commitment');
+      data.append('notes', form.notes.trim() || 'Direct donation commitment');
 
       const res = await fetch('https://api.web3forms.com/submit', { method: 'POST', body: data });
       const json = await res.json();
       if (json.success) {
         setPledgeSuccess(true);
       } else {
-        alert('Pledge submission could not be sent. Please try direct bank transfer.');
+        setSubmitError('Pledge submission could not be sent. Please try direct bank transfer.');
       }
     } catch {
-      alert('Network error. Please make a direct transfer using our bank details.');
+      setSubmitError('Network error. Please make a direct transfer using our bank details.');
     } finally {
       setSending(false);
     }
@@ -74,7 +124,13 @@ export default function DonateModal() {
   if (!isOpen) return null;
 
   return (
-    <div className="donate-modal-overlay" onClick={() => setIsOpen(false)}>
+    <div
+      className="donate-modal-overlay"
+      onClick={() => setIsOpen(false)}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="donate-modal-title"
+    >
       <div className="donate-modal-card" onClick={(e) => e.stopPropagation()}>
         {/* Modal Close Button */}
         <button 
@@ -90,7 +146,7 @@ export default function DonateModal() {
           <div className="donate-header-icon">
             <i className="fas fa-heart"></i>
           </div>
-          <h3>Support Saferplace Initiative</h3>
+          <h3 id="donate-modal-title">Support Saferplace Initiative</h3>
           <p>
             {initiative 
               ? `You are directly powering: "${initiative}"`
@@ -142,7 +198,7 @@ export default function DonateModal() {
                 <div className="donate-bank-item full-width">
                   <span className="lbl">Account Number (NUBAN)</span>
                   <div className="donate-account-row">
-                    <span className="account-number">1204859302</span>
+                    <span className="account-number">{ACCOUNT_NUMBER}</span>
                     <button 
                       type="button" 
                       className={`donate-copy-btn ${copied ? 'copied' : ''}`}
@@ -152,6 +208,11 @@ export default function DonateModal() {
                       <span>{copied ? 'Copied!' : 'Copy'}</span>
                     </button>
                   </div>
+                  {copyError && (
+                    <p style={{ color: '#DC2626', fontSize: '0.8rem', marginTop: '0.4rem' }} role="alert">
+                      {copyError}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -167,10 +228,10 @@ export default function DonateModal() {
               <div className="donate-quick-links">
                 <a 
                   href={`https://wa.me/2349117622762?text=${encodeURIComponent(
-                    `Hello Saferplace Initiative, I just transferred a donation ${initiative ? `for "${initiative}"` : ''} to Account 1204859302. Here is my receipt:`
+                    `Hello Saferplace Initiative, I just transferred a donation ${initiative ? `for "${initiative}"` : ''} to Account ${ACCOUNT_NUMBER}. Here is my receipt:`
                   )}`}
                   target="_blank" 
-                  rel="noreferrer" 
+                  rel="noopener noreferrer" 
                   className="donate-whatsapp-btn"
                 >
                   <i className="fab fa-whatsapp"></i> Confirm Transfer on WhatsApp
@@ -203,6 +264,17 @@ export default function DonateModal() {
               </div>
             ) : (
               <form onSubmit={handlePledgeSubmit} className="donate-pledge-form">
+                {/* Web3Forms honeypot */}
+                <input
+                  type="checkbox"
+                  name="botcheck"
+                  checked={botcheck}
+                  onChange={(e) => setBotcheck(e.target.checked)}
+                  style={{ display: 'none' }}
+                  tabIndex={-1}
+                  autoComplete="off"
+                />
+
                 <div className="pledge-amounts">
                   {[10000, 25000, 50000, 100000].map((amt) => (
                     <button
@@ -216,15 +288,38 @@ export default function DonateModal() {
                   ))}
                 </div>
 
-                <div className="form-group-modal">
-                  <label>Pledge Amount (NGN)</label>
-                  <input
-                    type="number"
-                    required
-                    value={form.amount}
-                    onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                    placeholder="Enter amount"
-                  />
+                <div className="form-row-modal">
+                  <div className="form-group-modal">
+                    <label>Pledge Amount (NGN)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      value={form.amount}
+                      onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                      placeholder="Enter amount"
+                    />
+                  </div>
+                  <div className="form-group-modal">
+                    <label>Frequency</label>
+                    <select
+                      value={form.frequency}
+                      onChange={(e) => setForm({ ...form, frequency: e.target.value })}
+                      style={{
+                        width: '100%',
+                        padding: '0.68rem 0.9rem',
+                        borderRadius: '10px',
+                        border: '1px solid #E2E8F0',
+                        fontSize: '0.92rem',
+                        background: '#fff',
+                      }}
+                    >
+                      <option value="one-time">One-Time</option>
+                      <option value="monthly">Monthly</option>
+                      <option value="quarterly">Quarterly</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="form-row-modal">
@@ -233,6 +328,7 @@ export default function DonateModal() {
                     <input
                       type="text"
                       required
+                      maxLength={120}
                       placeholder="e.g. Amina Bello"
                       value={form.name}
                       onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -243,6 +339,7 @@ export default function DonateModal() {
                     <input
                       type="tel"
                       required
+                      maxLength={30}
                       placeholder="+234..."
                       value={form.phone}
                       onChange={(e) => setForm({ ...form, phone: e.target.value })}
@@ -255,11 +352,29 @@ export default function DonateModal() {
                   <input
                     type="email"
                     required
+                    maxLength={150}
                     placeholder="name@domain.com"
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                   />
                 </div>
+
+                <div className="form-group-modal">
+                  <label>Notes (Optional)</label>
+                  <input
+                    type="text"
+                    maxLength={300}
+                    placeholder="Any specific program or message..."
+                    value={form.notes}
+                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                  />
+                </div>
+
+                {submitError && (
+                  <p style={{ color: '#DC2626', fontSize: '0.85rem', marginBottom: '0.75rem' }} role="alert">
+                    {submitError}
+                  </p>
+                )}
 
                 <button 
                   type="submit" 

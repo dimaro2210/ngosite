@@ -6,17 +6,17 @@ import HopeSection from '../components/HopeSection';
 import CTAReveal from '../components/CTAReveal';
 import HeroBackgroundSlider from '../components/HeroBackgroundSlider';
 import { StackingCards, StackingCardItem, InitiativeCard } from '../components/StackingCards';
+import ProtectionSectorGrid from '../components/ProtectionSectorGrid';
 
 const BASE = import.meta.env.BASE_URL;
 
 const sectionVariants = {
-  hidden: { opacity: 0, y: 32, scale: 0.985 },
+  hidden: { opacity: 0, y: 22 },
   visible: {
     opacity: 1,
     y: 0,
-    scale: 1,
     transition: {
-      duration: 0.75,
+      duration: 0.65,
       ease: [0.22, 1, 0.36, 1],
     },
   },
@@ -174,6 +174,17 @@ export default function Home() {
             </div>
           </div>
         </section>
+      </motion.div>
+
+      {/* ========== PROTECTION SECTOR OVERVIEW (PART 1) ========== */}
+      <motion.div
+        className="floating-section-card"
+        initial="hidden"
+        whileInView="visible"
+        viewport={{ once: true, margin: '-50px' }}
+        variants={sectionVariants}
+      >
+        <ProtectionSectorGrid />
       </motion.div>
 
       {/* ========== ACTIVE INITIATIVES: OVERLAY STACKING CARDS ========== */}

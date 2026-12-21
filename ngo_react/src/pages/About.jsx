@@ -2,7 +2,6 @@ import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import CountUp from '../components/CountUp'
 import TeamStack from '../components/TeamStack'
-import { openDonateModal } from '../components/DonateModal'
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -84,7 +83,10 @@ export default function About() {
   return (
     <>
       {/* ========== HERO SECTION (About Page) ========== */}
-      <section className="hero" style={{ background: 'linear-gradient(135deg, #18181D 0%, #3B063F 50%, #580A5E 100%)' }}>
+      <section
+        className="hero hero-has-bg"
+        style={{ backgroundImage: `url(${BASE}images/capacity_building/workshop_group_banner.jpg)` }}
+      >
         <div className="container" style={{ position: 'relative', zIndex: 10 }}>
           <div className="hero-grid">
             

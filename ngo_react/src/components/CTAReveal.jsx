@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 
 const FULL_TEXT = "Your support means a lot to them. Every action you take reaches a child, a community, a life.";
+const WORDS = FULL_TEXT.split(' ');
 
 export default function CTAReveal() {
   const sectionRef = useRef(null);
   const [wordProgress, setWordProgress] = useState([]);
   const rafRef = useRef(null);
-
-  const words = FULL_TEXT.split(' ');
+  const lastTotalRef = useRef(-1);
 
   const updateReveal = useCallback(() => {
     if (!sectionRef.current) return;
@@ -24,8 +24,14 @@ export default function CTAReveal() {
     const raw = scrolled / totalTrack;
     const total = Math.max(0, Math.min(1, raw));
 
-    const perWord = 1 / words.length;
-    const progArr = words.map((_, i) => {
+    if (total === lastTotalRef.current) {
+      rafRef.current = null;
+      return;
+    }
+    lastTotalRef.current = total;
+
+    const perWord = 1 / WORDS.length;
+    const progArr = WORDS.map((_, i) => {
       const start = i * perWord;
       const p = Math.max(0, Math.min(1, (total - start) / perWord));
       // ease-out cubic
@@ -34,7 +40,7 @@ export default function CTAReveal() {
 
     setWordProgress(progArr);
     rafRef.current = null;
-  }, [words.length]);
+  }, []);
 
   const onScroll = useCallback(() => {
     if (!rafRef.current) {
@@ -68,7 +74,7 @@ export default function CTAReveal() {
 
         {/* Scroll-driven word reveal text */}
         <p className="cta-reveal-text" aria-label={FULL_TEXT}>
-          {words.map((word, i) => (
+          {WORDS.map((word, i) => (
             <span key={i} className="cta-word-wrapper" aria-hidden="true">
               {/* dim layer */}
               <span className="cta-word-dim">{word}</span>

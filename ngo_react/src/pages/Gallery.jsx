@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import InfiniteGallery from '../components/InfiniteGallery';
 
 const mediaList = [
@@ -63,6 +63,20 @@ const heroImages = mediaList.map(m => ({ src: m.src, alt: m.alt }));
 export default function Gallery() {
   const [filter, setFilter]       = useState('All');
   const [lightboxSrc, setLightboxSrc] = useState(null);
+
+  useEffect(() => {
+    if (!lightboxSrc) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setLightboxSrc(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxSrc]);
 
   const categories    = ['All', 'Citizenship Training', 'Children', 'WASH Project', 'MNCHW 2026', 'Dignity Kits', 'Hepatitis Day', 'Capacity Building', 'Reproductive Health'];
 
@@ -253,7 +267,12 @@ export default function Gallery() {
                 onClick={() => setLightboxSrc(img.src)}
                 role="button"
                 tabIndex={0}
-                onKeyDown={e => e.key === 'Enter' && setLightboxSrc(img.src)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setLightboxSrc(img.src);
+                  }
+                }}
               >
                 <img src={img.src} alt={img.alt} style={{ objectFit: 'cover', height: '320px', width: '100%' }} />
                 <div className="gallery-item-overlay">

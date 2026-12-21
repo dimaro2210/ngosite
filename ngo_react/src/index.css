@@ -408,15 +408,16 @@ body { padding-top: 80px; }
   display: flex; 
   align-items: center; 
   justify-content: space-between; 
+  gap: 1.75rem;
   height: 80px; 
+  max-width: 1380px;
 }
 .logo { 
   display: flex; 
   align-items: center; 
   gap: 0.65rem; 
   text-decoration: none; 
-  min-width: 0;
-  flex-shrink: 1;
+  flex-shrink: 0;
 }
 .logo-img {
   width: 44px;
@@ -454,15 +455,21 @@ body { padding-top: 80px; }
   line-height: 1.2;
   margin-top: 2px;
 }
-.nav-links { display: flex; gap: 2rem; align-items: center; }
+.nav-links { 
+  display: flex; 
+  gap: clamp(0.9rem, 1.35vw, 1.65rem); 
+  align-items: center; 
+  flex-shrink: 0;
+}
 .nav-links a { 
   color: var(--text-dark); 
   font-family: var(--font-display); 
   font-weight: 600; 
-  font-size: .85rem; 
-  letter-spacing: .04em; 
+  font-size: .78rem; 
+  letter-spacing: .03em; 
   text-transform: uppercase; 
-  transition: color 0.2s ease;
+  white-space: nowrap;
+  transition: color 0.2s ease; 
 }
 .nav-links a:hover, .nav-links a.active { color: #6C2BD9; }
 .nav-actions { 
@@ -476,17 +483,17 @@ body { padding-top: 80px; }
   color: #fff; 
   font-family: var(--font-display); 
   font-weight: 700; 
-  font-size: .84rem; 
-  padding: .55rem 1.25rem; 
+  font-size: .82rem; 
+  padding: .55rem 1.15rem; 
   border-radius: 100px; 
   border: none;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
+  white-space: nowrap;
   transition: all 0.2s ease;
   text-decoration: none;
-  color: #fff;
 }
 .btn-donate-nav:hover { 
   background-color: #581C87; 
@@ -1344,12 +1351,14 @@ body { padding-top: 80px; }
 .modal-dialog p { color: var(--text-muted); margin-bottom: 1.8rem; }
 
 /* ── RESPONSIVE ── */
-@media (max-width: 992px) {
-  /* switch to mobile drawer navigation */
+@media (max-width: 1220px) {
+  /* switch to mobile drawer navigation before 7 links crowd the bar */
   .nav-links { display: none !important; }
   .mobile-toggle { display: flex !important; }
   .logo-tagline { display: none !important; }
   .btn-donate-nav { display: none !important; }
+}
+@media (max-width: 992px) {
   .hero-grid, .about-grid, .contact-grid-content { grid-template-columns: 1fr; gap: 3rem; }
   .about-grid-content { grid-template-columns: 1fr; gap: 3rem; }
   .about-pill-gallery { transform: rotate(0deg); justify-content: center; }

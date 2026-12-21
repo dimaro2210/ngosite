@@ -5,7 +5,7 @@ export default function TeamStack({ members }) {
   const [hoveredId, setHoveredId] = useState(null);
   const [mouseOffsets, setMouseOffsets] = useState({ x: 0, rotate: 0 });
 
-  const handleMouseMove = (e, index) => {
+  const handleMouseMove = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const half = rect.width / 2;
@@ -41,10 +41,19 @@ export default function TeamStack({ members }) {
             className="team-avatar-item"
             onMouseEnter={() => setHoveredId(index)}
             onMouseLeave={handleMouseLeave}
-            onMouseMove={(e) => handleMouseMove(e, index)}
+            onMouseMove={handleMouseMove}
+            onClick={member.onClick}
+            role={member.onClick ? 'button' : undefined}
+            tabIndex={member.onClick ? 0 : undefined}
+            onKeyDown={member.onClick ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                member.onClick();
+              }
+            } : undefined}
             style={{
               zIndex: isHovered ? 50 : 10 + index,
-              cursor: targetLink ? 'pointer' : 'default',
+              cursor: (targetLink || member.onClick) ? 'pointer' : 'default',
             }}
           >
             {/* Tooltip */}
@@ -80,7 +89,7 @@ export default function TeamStack({ members }) {
             {/* Avatar Image */}
             <img
               src={member.image}
-              alt={member.name}
+              alt={member.name || member.title || member.role || 'Team member'}
               className="team-avatar-img"
             />
           </div>

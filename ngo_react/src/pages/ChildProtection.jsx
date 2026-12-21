@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import TeamStack from '../components/TeamStack';
@@ -8,13 +8,33 @@ const BASE = import.meta.env.BASE_URL;
 export default function ChildProtection() {
   const [activePhoto, setActivePhoto] = useState(null);
 
+  const scrollToSection = (e, id) => {
+    if (e) e.preventDefault();
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    if (!activePhoto) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setActivePhoto(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [activePhoto]);
+
   const childAdvocates = [
     {
       id: 1,
       name: 'Arnold Nicholas',
       role: 'Lead Child Right Advocate (Team Lead)',
       image: `${BASE}images/arnold_nicholas.jpg`,
-      link: '#statement',
+      link: null,
+      onClick: () => scrollToSection(null, 'statement'),
     },
     {
       id: 2,
@@ -157,7 +177,10 @@ export default function ChildProtection() {
       </section>
 
       {/* ── Hero Spotlight: Arnold Nicholas ── */}
-      <section className="cp-profile-hero">
+      <section
+        className="cp-profile-hero cp-profile-hero-bg"
+        style={{ backgroundImage: `url(${BASE}images/child_advocates/advocate_children_group.jpg)` }}
+      >
         <div className="container">
           <div className="cp-profile-grid">
             {/* Portrait Card */}
@@ -226,13 +249,13 @@ export default function ChildProtection() {
               </div>
 
               <div className="cp-action-buttons">
-                <a href="#statement" className="btn-primary" style={{ background: '#6C2BD9', color: '#fff', borderColor: '#6C2BD9' }}>
+                <a href="#statement" onClick={(e) => scrollToSection(e, 'statement')} className="btn-primary" style={{ background: '#6C2BD9', color: '#fff', borderColor: '#6C2BD9' }}>
                   Read Arnold's Statement <i className="fas fa-arrow-down" style={{ marginLeft: '.5rem' }}></i>
                 </a>
-                <a href="#advocates-team" className="btn-primary" style={{ background: '#1E1B4B', color: '#fff', borderColor: '#1E1B4B' }}>
+                <a href="#advocates-team" onClick={(e) => scrollToSection(e, 'advocates-team')} className="btn-primary" style={{ background: '#1E1B4B', color: '#fff', borderColor: '#1E1B4B' }}>
                   Advocates Team <i className="fas fa-users" style={{ marginLeft: '.5rem' }}></i>
                 </a>
-                <a href="#gallery" className="btn-secondary" style={{ background: '#FFFFFF', color: '#1E293B', borderColor: '#CBD5E1' }}>
+                <a href="#gallery" onClick={(e) => scrollToSection(e, 'gallery')} className="btn-secondary" style={{ background: '#FFFFFF', color: '#1E293B', borderColor: '#CBD5E1' }}>
                   The Faces We Protect <i className="fas fa-images" style={{ marginLeft: '.5rem', color: '#6C2BD9' }}></i>
                 </a>
               </div>
@@ -425,7 +448,7 @@ export default function ChildProtection() {
               </div>
             </div>
             <div className="cp-pledge-cta">
-              <a href="#advocates-team" className="btn-pledge-join">
+              <a href="#advocates-team" onClick={(e) => scrollToSection(e, 'advocates-team')} className="btn-pledge-join">
                 <i className="fas fa-users"></i> Stand With Arnold
               </a>
             </div>
@@ -635,6 +658,9 @@ export default function ChildProtection() {
         {activePhoto && (
           <motion.div
             className="cp-lightbox-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-label={activePhoto.title}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

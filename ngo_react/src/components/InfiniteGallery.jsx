@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, useCallback, useState, useEffect } from 'react';
+import React, { useRef, useMemo, useCallback, useState, useEffect, Suspense, Component } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import * as THREE from 'three';
@@ -7,12 +7,13 @@ const DEFAULT_DEPTH_RANGE = 50;
 const MAX_HORIZONTAL_OFFSET = 8;
 const MAX_VERTICAL_OFFSET = 8;
 
-// ── Cloth shader material factory ──────────────────────────────────────────────
+// ── Cloth shader material factory (WebGL1 & WebGL2 compatible) ─────────────────
 function createClothMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true,
     uniforms: {
       map:         { value: null },
+      texelSize:   { value: new THREE.Vector2(1 / 512, 1 / 512) },
       opacity:     { value: 1.0 },
       blurAmount:  { value: 0.0 },
       scrollForce: { value: 0.0 },
@@ -51,6 +52,7 @@ function createClothMaterial() {
     `,
     fragmentShader: `
       uniform sampler2D map;
+      uniform vec2 texelSize;
       uniform float opacity;
       uniform float blurAmount;
       uniform float scrollForce;
@@ -59,13 +61,13 @@ function createClothMaterial() {
       void main() {
         vec4 color = texture2D(map, vUv);
 
-        if (blurAmount > 0.0) {
-          vec2 texelSize = 1.0 / vec2(textureSize(map, 0));
+        if (blurAmount > 0.01) {
+          // 3x3 weighted blur kernel (fast & WebGL1-safe — no textureSize())
           vec4 blurred = vec4(0.0);
           float total = 0.0;
-          for (float x = -2.0; x <= 2.0; x += 1.0) {
-            for (float y = -2.0; y <= 2.0; y += 1.0) {
-              vec2 offset = vec2(x, y) * texelSize * blurAmount;
+          for (float x = -1.0; x <= 1.0; x += 1.0) {
+            for (float y = -1.0; y <= 1.0; y += 1.0) {
+              vec2 offset = vec2(x, y) * texelSize * blurAmount * 1.5;
               float weight = 1.0 / (1.0 + length(vec2(x, y)));
               blurred += texture2D(map, vUv + offset) * weight;
               total += weight;
@@ -82,36 +84,48 @@ function createClothMaterial() {
   });
 }
 
-// ── Single image plane ─────────────────────────────────────────────────────────
-function ImagePlane({ texture, position, scale, material }) {
-  const meshRef = useRef(null);
-  const [isHovered, setIsHovered] = useState(false);
+// ── Error boundary so broken images/shaders fall back gracefully ───────────────
+class GalleryErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
 
-  useEffect(() => {
-    if (material && texture) material.uniforms.map.value = texture;
-  }, [material, texture]);
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
 
-  useEffect(() => {
-    if (material?.uniforms) material.uniforms.isHovered.value = isHovered ? 1.0 : 0.0;
-  }, [material, isHovered]);
-
-  return (
-    <mesh
-      ref={meshRef}
-      position={position}
-      scale={scale}
-      material={material}
-      onPointerEnter={() => setIsHovered(true)}
-      onPointerLeave={() => setIsHovered(false)}
-    >
-      <planeGeometry args={[1, 1, 32, 32]} />
-    </mesh>
-  );
+  render() {
+    if (this.state.hasError) {
+      return this.props.fallback;
+    }
+    return this.props.children;
+  }
 }
 
-// ── 3-D scene ──────────────────────────────────────────────────────────────────
+function getTextureAspect(texture) {
+  const img = texture?.image;
+  if (img && img.width > 0 && img.height > 0) {
+    return img.width / img.height;
+  }
+  return 1;
+}
+
+function updateMaterialTexture(material, texture) {
+  if (!material?.uniforms || !texture) return;
+  if (material.uniforms.map.value !== texture) {
+    material.uniforms.map.value = texture;
+    const img = texture.image;
+    if (img && img.width > 0 && img.height > 0) {
+      material.uniforms.texelSize.value.set(1 / img.width, 1 / img.height);
+    }
+  }
+}
+
+// ── 3-D scene (mutates refs/meshes in useFrame — 0 React re-renders/frame) ────
 function GalleryScene({
   images,
+  containerRef,
   speed = 1,
   visibleCount = 8,
   fadeSettings = {
@@ -124,21 +138,34 @@ function GalleryScene({
     maxBlur: 3.0,
   },
 }) {
-  const [scrollVelocity, setScrollVelocity] = useState(0);
-  const [autoPlay, setAutoPlay] = useState(true);
-  const lastInteraction = useRef(Date.now());
+  const scrollVelocityRef = useRef(0);
+  const autoPlayRef = useRef(true);
+  const lastInteractionRef = useRef(Date.now());
+  const meshRefs = useRef([]);
 
   const normalizedImages = useMemo(
-    () => images.map(img => (typeof img === 'string' ? { src: img, alt: '' } : img)),
+    () => images.map((img) => (typeof img === 'string' ? { src: img, alt: '' } : img)),
     [images]
   );
 
-  const textures = useTexture(normalizedImages.map(img => img.src));
+  const imageUrls = useMemo(
+    () => normalizedImages.map((img) => img.src),
+    [normalizedImages]
+  );
+
+  const textures = useTexture(imageUrls);
 
   const materials = useMemo(
     () => Array.from({ length: visibleCount }, () => createClothMaterial()),
     [visibleCount]
   );
+
+  // Dispose ShaderMaterials on unmount or count change to avoid GPU memory leaks
+  useEffect(() => {
+    return () => {
+      materials.forEach((mat) => mat.dispose());
+    };
+  }, [materials]);
 
   const spatialPositions = useMemo(() => {
     return Array.from({ length: visibleCount }, (_, i) => {
@@ -154,7 +181,7 @@ function GalleryScene({
   }, [visibleCount]);
 
   const totalImages = normalizedImages.length;
-  const depthRange  = DEFAULT_DEPTH_RANGE;
+  const depthRange = DEFAULT_DEPTH_RANGE;
 
   const planesData = useRef(
     Array.from({ length: visibleCount }, (_, i) => ({
@@ -176,79 +203,69 @@ function GalleryScene({
     }));
   }, [depthRange, spatialPositions, totalImages, visibleCount]);
 
-  const lastScrollY = useRef(window.scrollY);
-
   const handleWheel = useCallback((e) => {
-    setScrollVelocity(prev => prev + e.deltaY * 0.01 * speed);
-    setAutoPlay(false);
-    lastInteraction.current = Date.now();
+    scrollVelocityRef.current = Math.max(-25, Math.min(25, scrollVelocityRef.current + e.deltaY * 0.01 * speed));
+    autoPlayRef.current = false;
+    lastInteractionRef.current = Date.now();
   }, [speed]);
 
   const handleKeyDown = useCallback((e) => {
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    // Only react while the gallery hero is visible in the viewport
+    const el = containerRef?.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.bottom <= 0 || rect.top >= window.innerHeight) return;
+
     if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-      setScrollVelocity(prev => prev - 2 * speed);
-      setAutoPlay(false);
-      lastInteraction.current = Date.now();
+      scrollVelocityRef.current = Math.max(-25, scrollVelocityRef.current - 2 * speed);
+      autoPlayRef.current = false;
+      lastInteractionRef.current = Date.now();
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-      setScrollVelocity(prev => prev + 2 * speed);
-      setAutoPlay(false);
-      lastInteraction.current = Date.now();
+      scrollVelocityRef.current = Math.min(25, scrollVelocityRef.current + 2 * speed);
+      autoPlayRef.current = false;
+      lastInteractionRef.current = Date.now();
     }
-  }, [speed]);
+  }, [containerRef, speed]);
 
   useEffect(() => {
-    const handleWindowScroll = () => {
-      const currentScrollY = window.scrollY;
-      const delta = currentScrollY - lastScrollY.current;
-      lastScrollY.current = currentScrollY;
-
-      // Add page scroll delta to the 3D flyout velocity
-      setScrollVelocity(prev => prev + delta * 0.05 * speed);
-      setAutoPlay(false);
-      lastInteraction.current = Date.now();
-    };
-
-    const canvas = document.querySelector('canvas');
-    if (canvas) {
-      canvas.addEventListener('wheel', handleWheel, { passive: true });
+    const container = containerRef?.current;
+    if (container) {
+      container.addEventListener('wheel', handleWheel, { passive: true });
     }
     document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('scroll', handleWindowScroll, { passive: true });
 
     return () => {
-      if (canvas) {
-        canvas.removeEventListener('wheel', handleWheel);
+      if (container) {
+        container.removeEventListener('wheel', handleWheel);
       }
       document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('scroll', handleWindowScroll);
     };
-  }, [handleWheel, handleKeyDown, speed]);
+  }, [containerRef, handleWheel, handleKeyDown]);
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (Date.now() - lastInteraction.current > 3000) setAutoPlay(true);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, []);
+  useFrame((state, rawDelta) => {
+    // Clamp delta so backgrounding a browser tab never causes a massive jump
+    const delta = Math.min(rawDelta, 0.05);
 
-  useFrame((state, delta) => {
-    if (autoPlay) setScrollVelocity(prev => prev + 0.3 * delta);
-    setScrollVelocity(prev => prev * 0.95);
+    if (!autoPlayRef.current && Date.now() - lastInteractionRef.current > 3000) {
+      autoPlayRef.current = true;
+    }
 
+    if (autoPlayRef.current) {
+      scrollVelocityRef.current += 0.3 * delta;
+    }
+    // Frame-rate-independent damping
+    scrollVelocityRef.current *= Math.pow(0.95, delta * 60);
+
+    const velocity = scrollVelocityRef.current;
     const time = state.clock.getElapsedTime();
-    materials.forEach(mat => {
-      if (mat?.uniforms) {
-        mat.uniforms.time.value = time;
-        mat.uniforms.scrollForce.value = scrollVelocity;
-      }
-    });
-
     const imageAdvance = totalImages > 0 ? visibleCount % totalImages || totalImages : 0;
-    const halfRange = depthRange / 2;
 
     planesData.current.forEach((plane, i) => {
-      let newZ = plane.z + scrollVelocity * delta * 10;
-      let wrapsForward = 0, wrapsBackward = 0;
+      let newZ = plane.z + velocity * delta * 10;
+      let wrapsForward = 0;
+      let wrapsBackward = 0;
 
       if (newZ >= depthRange) {
         wrapsForward = Math.floor(newZ / depthRange);
@@ -258,8 +275,9 @@ function GalleryScene({
         newZ += depthRange * wrapsBackward;
       }
 
-      if (wrapsForward > 0 && imageAdvance > 0 && totalImages > 0)
+      if (wrapsForward > 0 && imageAdvance > 0 && totalImages > 0) {
         plane.imageIndex = (plane.imageIndex + wrapsForward * imageAdvance) % totalImages;
+      }
       if (wrapsBackward > 0 && imageAdvance > 0 && totalImages > 0) {
         const step = plane.imageIndex - wrapsBackward * imageAdvance;
         plane.imageIndex = ((step % totalImages) + totalImages) % totalImages;
@@ -298,9 +316,25 @@ function GalleryScene({
       blur = Math.max(0, Math.min(blurSettings.maxBlur, blur));
 
       const mat = materials[i];
+      const tex = textures[plane.imageIndex];
       if (mat?.uniforms) {
+        updateMaterialTexture(mat, tex);
+        mat.uniforms.time.value = time;
+        mat.uniforms.scrollForce.value = velocity;
         mat.uniforms.opacity.value = opacity;
         mat.uniforms.blurAmount.value = blur;
+      }
+
+      const mesh = meshRefs.current[i];
+      if (mesh) {
+        const worldZ = plane.z - depthRange / 2;
+        mesh.position.set(plane.x, plane.y, worldZ);
+        const aspect = getTextureAspect(tex);
+        if (aspect > 1) {
+          mesh.scale.set(2 * aspect, 2, 1);
+        } else {
+          mesh.scale.set(2, 2 / aspect, 1);
+        }
       }
     });
   });
@@ -309,41 +343,37 @@ function GalleryScene({
 
   return (
     <>
-      {planesData.current.map((plane, i) => {
-        const texture  = textures[plane.imageIndex];
+      {Array.from({ length: visibleCount }, (_, i) => {
         const material = materials[i];
-        if (!texture || !material) return null;
-
-        const worldZ = plane.z - depthRange / 2;
-        const aspect = texture.image ? texture.image.width / texture.image.height : 1;
-        const scale  = aspect > 1 ? [2 * aspect, 2, 1] : [2, 2 / aspect, 1];
-
+        if (!material) return null;
         return (
-          <ImagePlane
-            key={plane.index}
-            texture={texture}
-            position={[plane.x, plane.y, worldZ]}
-            scale={scale}
+          <mesh
+            key={i}
+            ref={(el) => { meshRefs.current[i] = el; }}
             material={material}
-          />
+            onPointerEnter={() => { material.uniforms.isHovered.value = 1.0; }}
+            onPointerLeave={() => { material.uniforms.isHovered.value = 0.0; }}
+          >
+            <planeGeometry args={[1, 1, 24, 24]} />
+          </mesh>
         );
       })}
     </>
   );
 }
 
-// ── Fallback (no WebGL) ────────────────────────────────────────────────────────
+// ── Fallback (no WebGL or load error) ──────────────────────────────────────────
 function FallbackGallery({ images }) {
   const normalized = useMemo(
-    () => images.map(img => (typeof img === 'string' ? { src: img, alt: '' } : img)),
+    () => images.map((img) => (typeof img === 'string' ? { src: img, alt: '' } : img)),
     [images]
   );
   return (
-    <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', height:'100%', background:'#1E1B4B', padding:'2rem' }}>
-      <p style={{ color:'rgba(255,255,255,.6)', marginBottom:'1rem' }}>WebGL not supported. Showing images:</p>
-      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(120px,1fr))', gap:'1rem', width:'100%', maxHeight:'360px', overflowY:'auto' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', background: '#1E1B4B', padding: '2rem' }}>
+      <p style={{ color: 'rgba(255,255,255,.6)', marginBottom: '1rem' }}>Showing gallery preview:</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(120px,1fr))', gap: '1rem', width: '100%', maxHeight: '360px', overflowY: 'auto' }}>
         {normalized.map((img, i) => (
-          <img key={i} src={img.src} alt={img.alt} style={{ width:'100%', height:'100px', objectFit:'cover', borderRadius:'8px' }} />
+          <img key={img.src || i} src={img.src} alt={img.alt} loading="lazy" style={{ width: '100%', height: '100px', objectFit: 'cover', borderRadius: '8px' }} />
         ))}
       </div>
     </div>
@@ -366,14 +396,22 @@ export default function InfiniteGallery({
     maxBlur: 8.0,
   },
 }) {
+  const containerRef = useRef(null);
   const [webglSupported, setWebglSupported] = useState(true);
 
   useEffect(() => {
     try {
       const canvas = document.createElement('canvas');
       const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-      if (!gl) setWebglSupported(false);
-    } catch { setWebglSupported(false); }
+      if (!gl) {
+        setWebglSupported(false);
+      } else {
+        // Release the probe context immediately
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+    } catch {
+      setWebglSupported(false);
+    }
   }, []);
 
   const containerStyle = {
@@ -386,28 +424,35 @@ export default function InfiniteGallery({
     ...style,
   };
 
+  const fallback = <FallbackGallery images={images} />;
+
   if (!webglSupported) {
     return (
-      <div style={containerStyle}>
-        <FallbackGallery images={images} />
+      <div ref={containerRef} style={containerStyle}>
+        {fallback}
       </div>
     );
   }
 
   return (
-    <div style={containerStyle}>
-      <Canvas
-        camera={{ position: [0, 0, 0], fov: 55 }}
-        gl={{ antialias: true, alpha: true }}
-      >
-        <GalleryScene
-          images={images}
-          speed={speed}
-          visibleCount={visibleCount}
-          fadeSettings={fadeSettings}
-          blurSettings={blurSettings}
-        />
-      </Canvas>
+    <div ref={containerRef} style={containerStyle}>
+      <GalleryErrorBoundary fallback={fallback}>
+        <Canvas
+          camera={{ position: [0, 0, 0], fov: 55 }}
+          gl={{ antialias: true, alpha: true }}
+        >
+          <Suspense fallback={null}>
+            <GalleryScene
+              images={images}
+              containerRef={containerRef}
+              speed={speed}
+              visibleCount={visibleCount}
+              fadeSettings={fadeSettings}
+              blurSettings={blurSettings}
+            />
+          </Suspense>
+        </Canvas>
+      </GalleryErrorBoundary>
     </div>
   );
 }

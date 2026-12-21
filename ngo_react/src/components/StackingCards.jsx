@@ -33,24 +33,20 @@ export function StackingCards({
   );
 }
 
-export function StackingCardItem({
+function StackingCardItemWithProgress({
+  progress,
   index,
-  topOffset = 90,
-  stepOffset = 20,
-  className = '',
+  totalCards,
+  scaleMultiplier,
+  topOffset,
+  stepOffset,
+  className,
   children,
   ...props
 }) {
-  const context = useContext(StackingCardsContext);
-  const progress = context?.progress;
-  const totalCards = context?.totalCards || 4;
-  const scaleMultiplier = context?.scaleMultiplier ?? 0.035;
-
-  // Earlier cards gently scale down as newer cards scroll up and overlay them
   const targetScale = 1 - (totalCards - 1 - index) * scaleMultiplier;
   const rangeScale = [index / totalCards, 1];
-
-  const scale = progress ? useTransform(progress, rangeScale, [1, targetScale]) : 1;
+  const scale = useTransform(progress, rangeScale, [1, targetScale]);
   const top = `calc(${topOffset}px + ${index * stepOffset}px)`;
 
   return (
@@ -73,6 +69,54 @@ export function StackingCardItem({
       >
         {children}
       </motion.div>
+    </div>
+  );
+}
+
+export function StackingCardItem({
+  index,
+  topOffset = 90,
+  stepOffset = 20,
+  className = '',
+  children,
+  ...props
+}) {
+  const context = useContext(StackingCardsContext);
+  const progress = context?.progress;
+  const totalCards = context?.totalCards || 4;
+  const scaleMultiplier = context?.scaleMultiplier ?? 0.035;
+
+  if (progress) {
+    return (
+      <StackingCardItemWithProgress
+        progress={progress}
+        index={index}
+        totalCards={totalCards}
+        scaleMultiplier={scaleMultiplier}
+        topOffset={topOffset}
+        stepOffset={stepOffset}
+        className={className}
+        {...props}
+      >
+        {children}
+      </StackingCardItemWithProgress>
+    );
+  }
+
+  const top = `calc(${topOffset}px + ${index * stepOffset}px)`;
+  return (
+    <div
+      className={`stacking-card-item-wrapper ${className}`}
+      style={{
+        position: 'sticky',
+        top,
+        zIndex: index + 10,
+      }}
+      {...props}
+    >
+      <div className="stacking-card-motion" style={{ width: '100%' }}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -147,8 +191,8 @@ export function InitiativeCard({
                   width: '6px',
                   height: '6px',
                   borderRadius: '50%',
-                  background: '#10B981',
-                  boxShadow: '0 0 8px #10B981',
+                  background: statusColor,
+                  boxShadow: `0 0 8px ${statusColor}`,
                   display: 'inline-block',
                 }}
               ></span>

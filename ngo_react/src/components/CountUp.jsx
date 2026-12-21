@@ -8,6 +8,8 @@ export default function CountUp({ end, duration = 2000, prefix = '', suffix = ''
   const targetNumber = typeof end === 'number' ? end : parseInt(String(end).replace(/[^0-9]/g, ''), 10) || 0;
 
   useEffect(() => {
+    let rafId = null;
+
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0].isIntersecting && !hasAnimated.current) {
@@ -26,13 +28,14 @@ export default function CountUp({ end, duration = 2000, prefix = '', suffix = ''
             setCount(currentCount);
 
             if (progress < 1) {
-              requestAnimationFrame(animate);
+              rafId = requestAnimationFrame(animate);
             } else {
               setCount(targetNumber);
+              rafId = null;
             }
           };
 
-          requestAnimationFrame(animate);
+          rafId = requestAnimationFrame(animate);
         }
       },
       { threshold: 0.15 }
@@ -42,7 +45,10 @@ export default function CountUp({ end, duration = 2000, prefix = '', suffix = ''
       observer.observe(elementRef.current);
     }
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, [targetNumber, duration]);
 
   return (

@@ -1,45 +1,59 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 
 export default function NewsCarousel({ newsItems }) {
-  const total = newsItems.length;
+  const total = newsItems?.length || 0;
   const [currentIndex, setCurrentIndex] = useState(Math.floor(total / 2));
   const [isPaused, setIsPaused] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
   const autoplayTimer = useRef(null);
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
 
-  const goTo = (index) => {
+  const goTo = useCallback((index) => {
+    if (total === 0) return;
     setCurrentIndex((index + total) % total);
-  };
+  }, [total]);
 
-  const next = () => {
-    goTo(currentIndex + 1);
-  };
+  const next = useCallback(() => {
+    if (total === 0) return;
+    setCurrentIndex((prev) => (prev + 1) % total);
+  }, [total]);
 
-  const prev = () => {
-    goTo(currentIndex - 1);
-  };
+  const prev = useCallback(() => {
+    if (total === 0) return;
+    setCurrentIndex((prev) => (prev - 1 + total) % total);
+  }, [total]);
+
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth < 640);
+    window.addEventListener('resize', handleResize, { passive: true });
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // Autoplay loop
   useEffect(() => {
-    if (!isPaused) {
+    if (!isPaused && total > 1) {
       autoplayTimer.current = setInterval(next, 4000);
     }
     return () => {
       if (autoplayTimer.current) clearInterval(autoplayTimer.current);
     };
-  }, [currentIndex, isPaused]);
+  }, [isPaused, total, next]);
 
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'ArrowLeft') prev();
       else if (e.key === 'ArrowRight') next();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentIndex]);
+  }, [prev, next]);
 
   const handleTouchStart = (e) => {
     touchStartX.current = e.changedTouches[0].screenX;
@@ -70,7 +84,7 @@ export default function NewsCarousel({ newsItems }) {
         onTouchEnd={handleTouchEnd}
       >
         {newsItems.map((item, index) => {
-          let offset = index - currentIndex;
+          const offset = index - currentIndex;
           // Wrap position
           let pos = (offset + total) % total;
           if (pos > Math.floor(total / 2)) {
@@ -82,7 +96,7 @@ export default function NewsCarousel({ newsItems }) {
           const isVisible = Math.abs(pos) <= 1;
 
           // Compute style transforms matching mockup
-          const translatePercent = window.innerWidth < 640 ? 60 : 50;
+          const translatePercent = isMobile ? 60 : 50;
           const rotateY = pos * -12;
           const scale = isCenter ? 1 : isAdjacent ? 0.82 : 0.65;
           const zIndex = isCenter ? 10 : isAdjacent ? 5 : 1;
@@ -97,7 +111,7 @@ export default function NewsCarousel({ newsItems }) {
                 transform: `translateX(${pos * translatePercent}%) scale(${scale}) rotateY(${rotateY}deg)`,
                 zIndex: zIndex,
                 opacity: opacity,
-                filter: `blur(${isCenter ? '0px' : '3px'})`,
+                filter: `blur(${blur})`,
                 visibility: isVisible ? 'visible' : 'hidden',
               }}
               onClick={() => {
@@ -133,9 +147,9 @@ export default function NewsCarousel({ newsItems }) {
 
       {/* Dot Indicators */}
       <div className="carousel-dots-wrap">
-        {newsItems.map((_, index) => (
+        {newsItems.map((item, index) => (
           <button
-            key={index}
+            key={item.id ?? index}
             className={`carousel-dot-btn ${index === currentIndex ? 'active' : ''}`}
             onClick={() => goTo(index)}
             aria-label={`Go to slide ${index + 1}`}

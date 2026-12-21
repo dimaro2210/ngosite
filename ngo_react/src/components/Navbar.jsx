@@ -1,14 +1,36 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { NavLink, Link } from 'react-router-dom'
-import { openDonateModal } from './DonateModal'
+import { openDonateModal } from '../utils/donateModal'
 
 export default function Navbar() {
   const [open, setOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
   const close = () => setOpen(false)
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
 
   return (
     <>
-      <nav className="navbar">
+      <nav className={`navbar${scrolled ? ' scrolled' : ''}`}>
         <div className="container nav-container">
           <Link to="/" className="logo" onClick={close}>
             <img
@@ -31,6 +53,7 @@ export default function Navbar() {
             <li><NavLink to="/" end>Home</NavLink></li>
             <li><NavLink to="/about">About</NavLink></li>
             <li><NavLink to="/programs">Programs</NavLink></li>
+            <li><NavLink to="/protection-sector">Protection</NavLink></li>
             <li><NavLink to="/child-protection">Child Protection</NavLink></li>
             <li><NavLink to="/gallery">Gallery</NavLink></li>
             <li><NavLink to="/contact">Contact</NavLink></li>
@@ -111,6 +134,15 @@ export default function Navbar() {
               <div className="drawer-link-left">
                 <span className="drawer-icon-box"><i className="fas fa-project-diagram"></i></span>
                 <span>Programs</span>
+              </div>
+              <i className="fas fa-chevron-right drawer-arrow"></i>
+            </NavLink>
+          </li>
+          <li>
+            <NavLink to="/protection-sector" onClick={close}>
+              <div className="drawer-link-left">
+                <span className="drawer-icon-box"><i className="fas fa-shield-heart"></i></span>
+                <span>Protection Sector</span>
               </div>
               <i className="fas fa-chevron-right drawer-arrow"></i>
             </NavLink>

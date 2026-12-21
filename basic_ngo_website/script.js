@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CareForce Foundation — Shared Interactive Logic
+   Saferplace Initiative — Shared Interactive Logic
    ========================================================================== */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const mobileToggle = document.getElementById('mobileToggle');
   const navLinks = document.getElementById('navLinks');
 
-  if (mobileToggle) {
+  if (mobileToggle && navLinks) {
     mobileToggle.addEventListener('click', () => {
       navLinks.classList.toggle('active');
       mobileToggle.innerHTML = navLinks.classList.contains('active')
@@ -23,21 +23,34 @@ document.addEventListener('DOMContentLoaded', () => {
   const lightboxClose = document.getElementById('lightboxClose');
 
   if (galleryItems.length > 0 && lightbox && lightboxImg) {
-    galleryItems.forEach(item => {
+    const closeLightbox = () => {
+      lightbox.style.display = 'none';
+      document.body.style.overflow = '';
+    };
+
+    galleryItems.forEach((item) => {
       item.addEventListener('click', () => {
-        const imgSrc = item.querySelector('img').getAttribute('src');
+        const img = item.querySelector('img');
+        if (!img) return;
+        const imgSrc = img.getAttribute('src');
+        if (!imgSrc) return;
         lightboxImg.setAttribute('src', imgSrc);
         lightbox.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
       });
     });
 
-    lightboxClose.addEventListener('click', () => {
-      lightbox.style.display = 'none';
-    });
+    if (lightboxClose) {
+      lightboxClose.addEventListener('click', closeLightbox);
+    }
 
     lightbox.addEventListener('click', (e) => {
-      if (e.target === lightbox) {
-        lightbox.style.display = 'none';
+      if (e.target === lightbox) closeLightbox();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && lightbox.style.display === 'flex') {
+        closeLightbox();
       }
     });
   }
@@ -52,9 +65,11 @@ document.addEventListener('DOMContentLoaded', () => {
       e.preventDefault();
 
       const btn = contactForm.querySelector('button[type="submit"]');
-      const originalText = btn.innerHTML;
-      btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Sending...';
-      btn.disabled = true;
+      const originalText = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Sending...';
+        btn.disabled = true;
+      }
 
       const formData = new FormData(contactForm);
 
@@ -76,8 +91,10 @@ document.addEventListener('DOMContentLoaded', () => {
         console.error(err);
         alert('An error occurred submitting the form.');
       } finally {
-        btn.innerHTML = originalText;
-        btn.disabled = false;
+        if (btn) {
+          btn.innerHTML = originalText;
+          btn.disabled = false;
+        }
       }
     });
   }

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 const WEB3FORMS_KEY = '073e0963-fd22-4886-8a40-5ccd11749be3';
+const BASE = import.meta.env.BASE_URL;
 
 const faqs = [
   {
@@ -22,40 +23,65 @@ const faqs = [
   }
 ];
 
+const SUBJECT_OPTIONS = [
+  'General Inquiry',
+  'Direct Donation & Project Support',
+  'Government & Institutional Partnership',
+  'Green Sokoto Initiative Sponsorship',
+  'Volunteer / Tree Guardian Application',
+  'Child Safeguarding & Protection Desk',
+  'Survivor Support Referral',
+];
+
 export default function Contact() {
   const [searchParams] = useSearchParams();
   const [form, setForm] = useState({ name: '', email: '', phone: '', subject: 'General Inquiry', message: '' });
+  const [botcheck, setBotcheck] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [sending, setSending] = useState(false);
   const [success, setSuccess] = useState(false);
   const [openFaq, setOpenFaq] = useState(null);
 
   useEffect(() => {
     const subjectParam = searchParams.get('subject') || searchParams.get('type');
-    if (subjectParam) {
+    if (subjectParam && SUBJECT_OPTIONS.includes(subjectParam)) {
       setForm(prev => ({ ...prev, subject: subjectParam }));
     }
     if (searchParams.get('donate') === 'true') {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         const el = document.getElementById('bank-transfer-details');
         if (el) el.scrollIntoView({ behavior: 'smooth' });
       }, 300);
+      return () => clearTimeout(timer);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (!success) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setSuccess(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [success]);
 
   const handleChange = e => setForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrorMsg('');
+    if (botcheck) return; // Spam trap triggered
     setSending(true);
     try {
       const data = new FormData();
       data.append('access_key', WEB3FORMS_KEY);
+      data.append('botcheck', '');
       data.append('subject', `Saferplace Initiative Web Inquiry: ${form.subject}`);
-      data.append('name', form.name);
-      data.append('email', form.email);
-      data.append('phone', form.phone);
+      data.append('name', form.name.trim());
+      data.append('email', form.email.trim());
+      data.append('phone', form.phone.trim());
       data.append('type', form.subject);
-      data.append('message', form.message);
+      data.append('message', form.message.trim());
 
       const res = await fetch('https://api.web3forms.com/submit', { method: 'POST', body: data });
       const json = await res.json();
@@ -63,10 +89,10 @@ export default function Contact() {
         setSuccess(true);
         setForm({ name: '', email: '', phone: '', subject: 'General Inquiry', message: '' });
       } else {
-        alert('Submission failed. Please try again.');
+        setErrorMsg('Submission failed. Please try again or reach us via WhatsApp.');
       }
     } catch {
-      alert('An error occurred. Please try again.');
+      setErrorMsg('Network error occurred. Please try again or email us directly.');
     } finally {
       setSending(false);
     }
@@ -75,7 +101,10 @@ export default function Contact() {
   return (
     <>
       {/* Page Header */}
-      <section className="page-header" style={{ background: 'linear-gradient(135deg, #1E1B4B 0%, #4C1D95 100%)' }}>
+      <section
+        className="page-header hero-has-bg"
+        style={{ backgroundImage: `url(${BASE}images/reproductive_health/rh_community_outdoors_group.jpg)` }}
+      >
         <div className="container">
           <h1 style={{ color: '#fff' }}>Contact Saferplace Initiative</h1>
           <p style={{ color: 'rgba(255,255,255,.85)' }}>Get in touch for partnerships, volunteer registration, or project support in Sokoto State.</p>
@@ -176,10 +205,20 @@ export default function Contact() {
             <div className="contact-form-card">
               <h3 style={{ color: '#1E293B' }}>Send a Message</h3>
               <form onSubmit={handleSubmit}>
+                {/* Web3Forms honeypot */}
+                <input
+                  type="checkbox"
+                  name="botcheck"
+                  checked={botcheck}
+                  onChange={(e) => setBotcheck(e.target.checked)}
+                  style={{ display: 'none' }}
+                  tabIndex={-1}
+                  autoComplete="off"
+                />
                 <div className="form-group">
                   <label htmlFor="name">Your Name</label>
                   <input
-                    type="text" id="name" name="name" required
+                    type="text" id="name" name="name" required maxLength={120}
                     placeholder="Full Name"
                     value={form.name} onChange={handleChange}
                   />
@@ -187,7 +226,7 @@ export default function Contact() {
                 <div className="form-group">
                   <label htmlFor="email">Email Address</label>
                   <input
-                    type="email" id="email" name="email" required
+                    type="email" id="email" name="email" required maxLength={150}
                     placeholder="name@example.com"
                     value={form.email} onChange={handleChange}
                   />
@@ -195,7 +234,7 @@ export default function Contact() {
                 <div className="form-group">
                   <label htmlFor="phone">Phone Number</label>
                   <input
-                    type="tel" id="phone" name="phone"
+                    type="tel" id="phone" name="phone" maxLength={30}
                     placeholder="e.g. +234..."
                     value={form.phone} onChange={handleChange}
                   />
@@ -215,23 +254,24 @@ export default function Contact() {
                       fontSize: '0.95rem'
                     }}
                   >
-                    <option value="General Inquiry">General Inquiry</option>
-                    <option value="Direct Donation & Project Support">Direct Donation & Project Support</option>
-                    <option value="Government & Institutional Partnership">Government & Institutional Partnership</option>
-                    <option value="Green Sokoto Initiative Sponsorship">Green Sokoto Initiative Sponsorship</option>
-                    <option value="Volunteer / Tree Guardian Application">Volunteer / Tree Guardian Application</option>
-                    <option value="Child Safeguarding & Protection Desk">Child Safeguarding & Protection Desk</option>
-                    <option value="Survivor Support Referral">Survivor Support Referral</option>
+                    {SUBJECT_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
                   </select>
                 </div>
                 <div className="form-group">
                   <label htmlFor="message">Message Details</label>
                   <textarea
-                    id="message" name="message" rows="5" required
+                    id="message" name="message" rows="5" required maxLength={3000}
                     placeholder="Type your message or project application details here..."
                     value={form.message} onChange={handleChange}
                   />
                 </div>
+                {errorMsg && (
+                  <p style={{ color: '#DC2626', fontSize: '0.9rem', marginBottom: '0.85rem' }} role="alert">
+                    {errorMsg}
+                  </p>
+                )}
                 <button
                   type="submit"
                   className="btn-primary"

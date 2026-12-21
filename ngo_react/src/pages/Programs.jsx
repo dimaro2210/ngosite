@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { openDonateModal } from '../components/DonateModal'
+import { openDonateModal } from '../utils/donateModal'
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -116,7 +116,10 @@ export default function Programs() {
   return (
     <>
       {/* Page Header */}
-      <section className="page-header" style={{ background: 'linear-gradient(135deg, #1E1B4B 0%, #4C1D95 100%)' }}>
+      <section
+        className="page-header hero-has-bg"
+        style={{ backgroundImage: `url(${BASE}images/mnchw_gusau/mnchw_emir_address.jpg)` }}
+      >
         <div className="container">
           <h1 style={{ color: '#fff' }}>Our Core Focus Areas &amp; Campaigns</h1>
           <p style={{ color: 'rgba(255,255,255,.85)' }}>Saferplace Initiative operates across 9 key pillars to strengthen protection, health, equality, and resilience in Sokoto State.</p>
