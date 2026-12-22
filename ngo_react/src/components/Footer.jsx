@@ -43,7 +43,7 @@ export default function Footer() {
               <li><i className="fas fa-map-marker-alt" style={{ color: '#A78BFA' }}></i> Sokoto Metropolis, Sokoto State, Nigeria</li>
               <li><i className="fas fa-phone-alt" style={{ color: '#A78BFA' }}></i> +234-(0)-9117622762</li>
               <li><i className="far fa-envelope" style={{ color: '#A78BFA' }}></i> saferplaceinitiativeng@gmail.com</li>
-              <li><i className="fas fa-globe" style={{ color: '#A78BFA' }}></i> www.saferplaceinitiative.ng</li>
+              <li><i className="fas fa-globe" style={{ color: '#A78BFA' }}></i> www.saferplaceinitiative.org</li>
             </ul>
             <div className="footer-social-strip" style={{ display: 'flex', gap: '0.6rem', marginTop: '1.2rem' }}>
               <a href="https://facebook.com/saferplaceinitiative" target="_blank" rel="noreferrer" className="footer-social-btn" aria-label="Facebook" style={{ width: '38px', height: '38px', borderRadius: '50%', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', textDecoration: 'none', transition: 'all 0.3s' }}><i className="fab fa-facebook-f"></i></a>

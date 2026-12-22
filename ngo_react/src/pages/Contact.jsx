@@ -182,7 +182,7 @@ export default function Contact() {
                   <strong>CAC Registration:</strong> CAC/IT/NO 7571193 <br />
                   <strong>Bank:</strong> Access Bank PLC / Zenith Bank PLC <br />
                   <strong>Account Number:</strong> 1204859302 <br />
-                  <strong>Official Website:</strong> www.saferplaceinitiative.ng
+                  <strong>Official Website:</strong> www.saferplaceinitiative.org
                 </div>
               </div>
 

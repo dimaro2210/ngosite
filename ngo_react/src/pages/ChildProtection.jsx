@@ -204,7 +204,7 @@ export default function ChildProtection() {
               <div className="cp-portrait-footer">
                 <div className="cp-contact-chip">
                   <i className="far fa-envelope"></i>
-                  <span>childprotection@saferplaceinitiative.ng</span>
+                  <span>childprotection@saferplaceinitiative.org</span>
                 </div>
                 <div className="cp-contact-chip">
                   <i className="fas fa-map-marker-alt"></i>
